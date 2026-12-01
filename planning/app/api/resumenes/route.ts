@@ -11,7 +11,7 @@ import { buildSummaries, copiesToSave, hoursOf, matchClient, mergeSummaries, mon
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const COLS = "id, client_id, client_name, month, title, content, hours, source, clickup_key, clickup_url, edited, sent_at, updated_at";
+const COLS = "id, client_id, client_name, month, title, content, hours, source, clickup_key, clickup_url, edited, sent_at, created_by, updated_at";
 
 export async function GET(req: Request) {
   const me = await currentUser();
@@ -109,7 +109,7 @@ interface SaveBody {
 export async function POST(req: Request) {
   const me = await currentUser();
   if (!me) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  if (!me.staff) return NextResponse.json({ error: "Solo admins y líderes escriben resúmenes" }, { status: 403 });
+  // Todos cargan resúmenes nuevos y editan los suyos; admins y líderes, cualquiera (lo controla también el SQL 0014)
   const supabase = me.supabase;
   const body = (await req.json().catch(() => ({}))) as { action?: string; summary?: SaveBody; id?: string };
 
@@ -129,6 +129,7 @@ export async function POST(req: Request) {
       updated_at: new Date().toISOString(),
     };
     const fromClickUp = !s.id && s.clickup_key && /^(doc|task):/.test(s.clickup_key);
+    if (fromClickUp && !me.staff) return NextResponse.json({ error: "Los resúmenes de ClickUp los editan admins y líderes" }, { status: 403 });
     const q = s.id
       ? supabase.from("monthly_summaries").update({ ...row, edited: true }).eq("id", s.id)
       : fromClickUp
@@ -140,7 +141,11 @@ export async function POST(req: Request) {
             )
         : supabase.from("monthly_summaries").insert({ ...row, source: "app", created_by: me.id });
     const { data, error } = await q.select(COLS).maybeSingle();
-    if (error || !data) return NextResponse.json({ error: error?.message ?? "No se pudo guardar" }, { status: 400 });
+    if (error || !data)
+      return NextResponse.json(
+        { error: !me.staff ? "Podés editar solo los resúmenes que cargaste vos (si es nuevo, falta correr el SQL 0014 en Supabase)" : (error?.message ?? "No se pudo guardar") },
+        { status: 400 },
+      );
     return NextResponse.json({ summary: data });
   }
 
@@ -156,6 +161,7 @@ export async function POST(req: Request) {
     const { data: s } = await supabase.from("monthly_summaries").select(COLS).eq("id", body.id).maybeSingle();
     if (!s) return NextResponse.json({ error: "No encontramos el resumen" }, { status: 404 });
     const sum = s as StoredSummary;
+    if (!me.staff && sum.created_by !== me.id) return NextResponse.json({ error: "Solo podés mandar a ClickUp los resúmenes que cargaste vos" }, { status: 403 });
     try {
       let docId: string | null = null;
       let pageId: string | null = null;

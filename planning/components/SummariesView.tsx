@@ -34,6 +34,8 @@ interface Draft {
 export function SummariesView() {
   const { me, clients, tasks, projects, today, toast, byId } = useData();
   const staff = isStaff(me);
+  // Todos cargan resúmenes nuevos; editan (y mandan a ClickUp) los suyos. Admins y líderes, cualquiera.
+  const canEdit = (x: SummaryPage) => staff || (!!x.id && x.source === "app" && x.created_by === me?.id);
   const [state, setState] = useState<State>({ status: "loading" });
   const [refreshing, setRefreshing] = useState(false);
   const [only, setOnly] = useState<Set<string>>(new Set());
@@ -210,7 +212,7 @@ export function SummariesView() {
           <button className="btn" onClick={() => load(true)} disabled={refreshing}>
             {refreshing ? "Leyendo…" : "↻ Actualizar"}
           </button>
-          {staff && state.status === "ok" && !state.needsSql && (
+          {state.status === "ok" && !state.needsSql && (
             <button className="btn primary" onClick={() => (setOpen(null), setDraft(newDraft()))}>
               + Nuevo resumen
             </button>
@@ -322,12 +324,12 @@ export function SummariesView() {
                     Abrir en ClickUp ↗
                   </a>
                 )}
-                {staff && open.id && state.status === "ok" && state.clickup && (
+                {canEdit(open) && open.id && state.status === "ok" && state.clickup && (
                   <button className="btn" onClick={() => send(open)} disabled={busy}>
                     {busy ? "Mandando…" : open.clickup_key ? "↑ Actualizar en ClickUp" : "↑ Mandar a ClickUp"}
                   </button>
                 )}
-                {staff && (open.id || (state.status === "ok" && !state.needsSql)) && (
+                {canEdit(open) && (open.id || (state.status === "ok" && !state.needsSql)) && (
                   <button className="btn primary" onClick={() => setDraft(editDraft(open))}>
                     Editar
                   </button>

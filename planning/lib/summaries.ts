@@ -24,6 +24,8 @@ export interface SummaryPage {
   /** Está (o se mandó) en ClickUp */
   clickup_key?: string | null;
   sent_at?: string | null;
+  /** Quién lo cargó en la app */
+  created_by?: string | null;
 }
 
 /** Fila de monthly_summaries */
@@ -40,6 +42,7 @@ export interface StoredSummary {
   clickup_url: string;
   edited: boolean;
   sent_at: string | null;
+  created_by?: string | null;
   updated_at: string;
 }
 
@@ -210,6 +213,7 @@ export function mergeSummaries(
         source: s.source,
         clickup_key: s.clickup_key,
         sent_at: s.sent_at,
+        created_by: s.created_by ?? null,
       };
     });
   const copied = new Set(stored.map((s) => s.clickup_key).filter(Boolean));
