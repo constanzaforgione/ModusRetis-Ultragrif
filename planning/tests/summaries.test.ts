@@ -231,3 +231,14 @@ test("Placebo, Placebo Amoblamientos y Confort Iván se muestran como Placebo / 
   const list = mergeSummaries([stored({ id: "x", client_id: null, client_name: "Placebo Amoblamientos" })], [], () => null, (n) => (matchClient(n, [{ name: "Placebo / Confort Iván" }]) ? { id: "pc", name: "Placebo / Confort Iván" } : undefined));
   assert.deepEqual([list[0].client, list[0].client_id], ["Placebo / Confort Iván", "pc"]);
 });
+
+test("un resumen solo se manda a la página guardada si es del doc de ese cliente y del mismo mes", async () => {
+  const { trustedPage } = await import("../lib/clickup");
+  const pg = (key: string, client: string, name: string) => ({ key, client, name, content: "", url: "", created: "2026-11-01T00:00:00Z", updated: "2026-11-02T00:00:00Z" });
+  const pages = [pg("doc:D1:P1", "Confort", "Resumen de avance - Noviembre 2026"), pg("doc:D1:P0", "Confort", "Resumen de avance - Octubre 2026"), pg("doc:D9:P9", "Kumi", "Resumen de avance - Noviembre 2026")];
+  assert.deepEqual(trustedPage("doc:D1:P1", pages, "Confort", "2026-11"), { docId: "D1", pageId: "P1" });
+  assert.equal(trustedPage("doc:D9:P9", pages, "Confort", "2026-11"), null); // doc de otro cliente
+  assert.equal(trustedPage("doc:D1:P0", pages, "Confort", "2026-11"), null); // otro mes
+  assert.equal(trustedPage("doc:D1:PX", pages, "Confort", "2026-11"), null); // página que no existe
+  assert.equal(trustedPage(null, pages, "Confort", "2026-11"), null);
+});

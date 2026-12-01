@@ -1,6 +1,6 @@
 // Lectura de ClickUp (solo servidor): docs de "Resumen de avance" de cada cliente y tareas de resumen.
 // Usa el token personal de ClickUp (CLICKUP_API_TOKEN) y el espacio de trabajo (CLICKUP_WORKSPACE_ID).
-import { clientFromFolder, type RawPage } from "./summaries";
+import { clientFromFolder, monthOf, type RawPage } from "./summaries";
 
 const V2 = "https://api.clickup.com/api/v2";
 const V3 = "https://api.clickup.com/api/v3";
@@ -150,6 +150,19 @@ export function summaryDocFor(pages: RawPage[], client: string): string | null {
     })
     .sort((a, b) => b.updated.localeCompare(a.updated));
   return mine[0]?.key.split(":")[1] ?? null;
+}
+
+/**
+ * A qué página de ClickUp se manda un resumen que ya tiene clave guardada, si se puede confiar en ella:
+ * la página existe, está en el doc de resúmenes de ese cliente y es del mismo mes. Si no, null (se crea una
+ * página nueva en el doc del cliente). Así nadie apunta su resumen a otra página para pisarla.
+ */
+export function trustedPage(key: string | null, pages: RawPage[], client: string, month: string): { docId: string; pageId: string } | null {
+  if (!key?.startsWith("doc:")) return null;
+  const [, docId, pageId] = key.split(":");
+  const page = pages.find((p) => p.key === key);
+  if (!page || !pageId || docId !== summaryDocFor(pages, client)) return null;
+  return monthOf(page.name, page.created) === month ? { docId, pageId } : null;
 }
 
 /** Crea la página del resumen en el doc del cliente, o la actualiza si ya se mandó antes */

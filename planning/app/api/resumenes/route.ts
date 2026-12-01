@@ -5,7 +5,7 @@
 import { NextResponse } from "next/server";
 import { currentUser } from "@/lib/social/auth";
 import { driveConfig, fetchPresentations, type Presentation } from "@/lib/drive";
-import { clickupConfig, fetchSummaryPages, sendSummaryPage, summaryDocFor } from "@/lib/clickup";
+import { clickupConfig, fetchSummaryPages, sendSummaryPage, summaryDocFor, trustedPage } from "@/lib/clickup";
 import { buildSummaries, copiesToSave, hoursOf, matchClient, mergeSummaries, monthLabel, redact, type StoredSummary, type SummaryPage } from "@/lib/summaries";
 
 export const dynamic = "force-dynamic";
@@ -165,10 +165,15 @@ export async function POST(req: Request) {
     try {
       let docId: string | null = null;
       let pageId: string | null = null;
-      if (sum.clickup_key?.startsWith("doc:")) [, docId, pageId] = sum.clickup_key.split(":");
+      if (me.staff && sum.clickup_key?.startsWith("doc:")) [, docId, pageId] = sum.clickup_key.split(":");
       else {
         const { data: client } = sum.client_id ? await supabase.from("clients").select("name").eq("id", sum.client_id).maybeSingle() : { data: null };
-        docId = summaryDocFor(await fetchSummaryPages(fetch, cfg), client?.name ?? sum.client_name);
+        const pages = await fetchSummaryPages(fetch, cfg);
+        const name = client?.name ?? sum.client_name;
+        // Quien no es admin ni líder puede cambiar la clave de su resumen: solo se usa si es la página de ese cliente y mes
+        const known = trustedPage(sum.clickup_key, pages, name, sum.month);
+        docId = known?.docId ?? summaryDocFor(pages, name);
+        pageId = known?.pageId ?? null;
       }
       if (!docId)
         return NextResponse.json(
